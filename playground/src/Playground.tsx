@@ -35,6 +35,13 @@ export function Playground({ serverMessage }: PlaygroundProps) {
                     />
                     {t('badge')}
                 </div>
+                <div>
+                    <span
+                        dangerouslySetInnerHTML={{
+                            __html: t('textWithHtml', { e: false, name: '<script>alert("XSS")</script>' }),
+                        }}
+                    />
+                </div>
 
                 <div className='hero__heading'>
                     <div>
