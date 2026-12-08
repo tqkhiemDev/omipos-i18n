@@ -237,7 +237,23 @@ Pass values for `{{variable}}` placeholders through the options object:
 t('greeting', { name: 'Khiem' }); // "Hello, Khiem!"
 ```
 
-All occurrences of a supplied placeholder are replaced. `null` and `undefined` values become an empty string; placeholders without a matching option remain unchanged.
+All occurrences of a supplied placeholder are replaced in a single pass, so a value that itself contains `{{other}}` is inserted literally and never re-interpolated. `null` and `undefined` values become an empty string; placeholders without a matching option remain unchanged.
+
+### HTML output and XSS
+
+Interpolated values are inserted **as-is** by default. That is safe when rendering through React text (`<p>{t('greeting', { name })}</p>`) or `textContent`, but not when the result is assigned to `innerHTML` or `dangerouslySetInnerHTML` and a value comes from user input or an API.
+
+Pass `e: true` to sanitize every interpolated value. Basic formatting tags (`b`, `strong`, `i`, `em`, `u`, `s`, `small`, `mark`, `sub`, `sup`, `br`) are kept with all attributes removed; `script`, `style`, `iframe`, `svg`, and similar elements are dropped along with their content; every other tag (`link`, `img`, `a`, `meta`, ...) is removed while its text is kept; stray `<`, `>`, `&`, and quotes are escaped. Markup written in the translation resource itself is left untouched.
+
+```tsx
+// Resource: "Hello <strong>{{name}}</strong>"
+<span dangerouslySetInnerHTML={{ __html: t('bold', { name: userInput, e: true }) }} />;
+// "<em>Khiem</em><script>alert(1)</script>"  → Hello <strong><em>Khiem</em></strong>
+// "<b onclick=alert(1)>Khiem</b>"            → Hello <strong><b>Khiem</b></strong>
+// "<img src=x onerror=alert(1)>"             → Hello <strong></strong>
+```
+
+Only put HTML in translation resources you control. `sanitizeHtml(value)` and `escapeHtml(value)` (escape everything, keep no tags) are also exported from `@omipos/i18n`.
 
 ### Pluralization
 
@@ -274,6 +290,7 @@ Translation options reserve these short properties:
 | `c: number`     | Select a plural form and expose `count`/`c` for interpolation      |
 | `index: number` | When the resolved value is an array, return the item at this index |
 | `s: true`       | Strict mode: return `""` instead of the missing key                |
+| `e: true`       | Strip harmful HTML from interpolated values (keeps basic tags)     |
 | `t: "lf"`       | Lowercase the first character                                      |
 | `t: "l"`        | Lowercase the complete result                                      |
 | `t: "u"`        | Uppercase the complete result                                      |
@@ -332,6 +349,8 @@ const locale = isSupportedLocale(locales, value) ? value : i18nConfig.defaultLoc
 - `isSupportedLocale(locales, value)` is a runtime check and TypeScript type guard.
 - `new I18nInstance(config)` creates the low-level, framework-neutral runtime.
 - `joinTranslations(translator, entries)` translates and joins several entries.
+- `sanitizeHtml(value)` keeps basic formatting tags without attributes and removes or escapes everything else.
+- `escapeHtml(value)` escapes `& < > " '` for safe insertion into HTML.
 - Exports the public configuration, resource, translation, and translator types.
 
 Important `I18nInstance` methods are `loadNamespaces(locale, namespaces)`, `hasReady(locale, namespaces)`, `translate(key, locale, options?, namespaces?)`, and `getFixedT(locale, namespaces)`.

@@ -37,7 +37,55 @@ const capitalizeStr = (str?: string, all?: boolean) => {
     return all ? str.split(' ').map(capitalize).join(' ') : capitalize(str);
 };
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Numeric references survive the case transforms applied by the `t` format option (e.g. `&lt;` -> `&LT;`).
+const HTML_ESCAPES: Record<string, string> = {
+    '&': '&#38;',
+    '<': '&#60;',
+    '>': '&#62;',
+    '"': '&#34;',
+    "'": '&#39;',
+};
+
+export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+
+/** Formatting tags kept by `sanitizeHtml`; they are re-emitted without any attributes. */
+const SAFE_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'small', 'mark', 'sub', 'sup', 'br']);
+
+/** Elements removed together with their content (their text is never meant to be shown). */
+const DANGEROUS_BLOCK_PATTERN =
+    /<(script|style|iframe|frame|object|embed|noscript|template|textarea|title|xmp|noembed|noframes|svg|math|select)\b[\s\S]*?<\/\1\s*>/gi;
+
+const TAG_PATTERN = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^<>]*>/g;
+
+/**
+ * Keeps basic formatting tags (`b`, `strong`, `i`, `em`, `u`, `s`, `small`, `mark`, `sub`, `sup`, `br`)
+ * stripped of attributes, removes every other tag (`script`, `link`, `img`, `iframe`, `a`, ...) and
+ * HTML-escapes the remaining text, so stray `<`/`>` can never form a tag or attribute.
+ */
+export const sanitizeHtml = (value: string) => {
+    let previous: string;
+    do {
+        previous = value;
+        value = value.replace(DANGEROUS_BLOCK_PATTERN, '');
+    } while (value !== previous);
+
+    let output = '';
+    let lastIndex = 0;
+    for (const match of value.matchAll(TAG_PATTERN)) {
+        output += escapeHtml(value.slice(lastIndex, match.index));
+        const tagName = match[1]?.toLowerCase();
+        if (tagName && SAFE_TAGS.has(tagName)) {
+            output += match[0].startsWith('</') ? `</${tagName}>` : `<${tagName}>`;
+        }
+        lastIndex = match.index! + match[0].length;
+    }
+
+    return output + escapeHtml(value.slice(lastIndex));
+};
+
+const PLACEHOLDER_PATTERN = /{{([^{}]+)}}/g;
+
+const sanitizeValue = (value: string, sanitize: boolean | undefined) => (sanitize ? sanitizeHtml(value) : value);
 
 export const isArray = (val: any) => Array.isArray(val);
 
@@ -87,6 +135,8 @@ export class I18nInstance<
         const key = String(input);
         if (!input) return '' as unknown as TranslateReturnType<Ns, Resource, Input>;
 
+        const { t: format, s: strict, c: count, index, e: sanitize, ...variables } = options ?? {};
+
         if (/[@\s]/.test(key)) return key as unknown as TranslateReturnType<Ns, Resource, Input>;
 
         let usedNamespaces = namespaces ? toNamespaceList(namespaces) : [this.config.defaultNamespace];
@@ -106,7 +156,6 @@ export class I18nInstance<
             if (typeof result !== 'undefined') break;
         }
 
-        const { t: format, s: strict, c: count, index, ...variables } = options ?? {};
         const interpolationVariables: Record<string, unknown> = { ...variables };
 
         switch (true) {
@@ -137,13 +186,12 @@ export class I18nInstance<
             return (strict ? '' : key) as unknown as TranslateReturnType<Ns, Resource, Input>;
         }
 
-        let translated = String(result);
-
-        for (const [variable, value] of Object.entries(interpolationVariables)) {
-            translated = translated.replace(new RegExp(`{{${escapeRegExp(variable)}}}`, 'g'), () =>
-                String(value ?? ''),
-            );
-        }
+        // Single pass: interpolated values are never re-scanned for placeholders.
+        const translated = String(result).replace(PLACEHOLDER_PATTERN, (placeholder, variable: string) =>
+            Object.prototype.hasOwnProperty.call(interpolationVariables, variable)
+                ? sanitizeValue(String(interpolationVariables[variable] ?? ''), sanitize)
+                : placeholder,
+        );
 
         return (format ? formatText(format, translated) : translated) as unknown as TranslateReturnType<
             Ns,

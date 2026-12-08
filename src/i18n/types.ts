@@ -13,6 +13,7 @@ export type TranslateKey = string; // 'namespace:key' | 'key'
  * t('list', { index: 0 }) // pick first element from array
  * t('missing', { s: true }) // throw if "missing" not found
  * t('title', { t: 'u' }) // 'u' = uppercase format
+ * t('bold', { name: userInput, e: true }) // strip harmful HTML from interpolated values
  * ```
  */
 export type TranslateOptions = {
@@ -24,6 +25,13 @@ export type TranslateOptions = {
     c?: number;
     /** Index for array-type translations */
     index?: number;
+    /**
+     * Sanitize interpolated values for HTML output (`innerHTML`, `dangerouslySetInnerHTML`): keep basic
+     * formatting tags (`b`, `strong`, `i`, `em`, `u`, `s`, `small`, `mark`, `sub`, `sup`, `br`) without
+     * attributes, remove every other tag (`script`, `link`, `img`, `iframe`, ...) and escape stray `<`/`>`.
+     * Markup written in the translation resource itself is not touched.
+     */
+    e?: boolean;
 } & { [variable: string]: any };
 export type Translator = (key: TranslateKey, opts?: TranslateOptions) => string;
 
