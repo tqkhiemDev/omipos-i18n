@@ -3,6 +3,7 @@ import type {
     InternalFixedT,
     JoinTranslatorArg,
     NamespaceInput,
+    PreloadedResources,
     ResourceLoaders,
     DefaultNamespaces,
 } from './types';
@@ -20,6 +21,14 @@ export const createI18nServer = <
 ) => {
   const i18n = new I18nInstance<Locale, Namespace, Resource, DefaultNS, InitialNS>(config);
 
+  const withRequiredNamespaces = (namespaces: NamespaceInput<Namespace>): Namespace[] => [
+    ...new Set([
+      config.defaultNamespace,
+      ...(config.initialNamespaces ?? []),
+      ...(isArray(namespaces) ? (namespaces as readonly Namespace[]) : [namespaces as Namespace]),
+    ]),
+  ];
+
   const getTranslation = async <
     Ns extends NamespaceInput<Namespace> = DefaultNamespaces<typeof config>
   >(
@@ -36,19 +45,7 @@ export const createI18nServer = <
         : ([config.defaultNamespace] as const)
       )) as Ns;
 
-    const requestedNamespaces: Namespace[] = isArray(actualNamespaces)
-      ? actualNamespaces
-      : [actualNamespaces];
-
-    const namespacesToLoad = [
-      ...new Set([
-        config.defaultNamespace,
-        ...(config.initialNamespaces ?? []),
-        ...requestedNamespaces,
-      ]),
-    ];
-
-    await i18n.loadNamespaces(locale, namespacesToLoad);
+    await i18n.loadNamespaces(locale, withRequiredNamespaces(actualNamespaces));
 
     const t = i18n.getFixedT(locale, actualNamespaces);
 
@@ -59,8 +56,23 @@ export const createI18nServer = <
     };
   };
 
+  /**
+   * Loads the default, initial and requested namespaces of `locale` and returns them as plain data,
+   * ready to pass to `<I18nProvider resources={...}>` so client components render translated on first paint.
+   */
+  const getResources = async (
+    locale: Locale = config.defaultLocale,
+    namespaces: NamespaceInput<Namespace> = [],
+  ): Promise<PreloadedResources<Namespace>> => {
+    const namespacesToLoad = withRequiredNamespaces(namespaces);
+    await i18n.loadNamespaces(locale, namespacesToLoad);
+
+    return i18n.getResources(locale, namespacesToLoad);
+  };
+
   return {
     i18n,
     getTranslation,
+    getResources,
   };
 };

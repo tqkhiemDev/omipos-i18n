@@ -57,6 +57,11 @@ export type TranslationResource = {
 
 export type ResourceLoader = () => TranslationResource | Promise<TranslationResource>;
 
+/** Already-loaded resources of one locale, keyed by namespace. Plain JSON, safe to pass from server to client. */
+export type PreloadedResources<Namespace extends string> = {
+    readonly [namespace in Namespace]?: TranslationResource;
+};
+
 export type I18nConfig<
     Locale extends string,
     Namespace extends string,

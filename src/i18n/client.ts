@@ -4,6 +4,7 @@ import type {
     InternalFixedT,
     JoinTranslatorArg,
     NamespaceInput,
+    PreloadedResources,
     ResourceLoaders,
     TranslateOptions,
 } from './types';
@@ -14,6 +15,7 @@ import {
     useContext,
     useEffect,
     useMemo,
+    useState,
     useSyncExternalStore,
     type ReactNode,
 } from 'react';
@@ -63,6 +65,25 @@ export class I18nClient<
         };
 
         return fixedT;
+    }
+
+    /** Stores already-loaded resources (e.g. from `getResources` on the server) without running their loaders. */
+    addResources(locale: Locale, resources: PreloadedResources<Namespace>) {
+        this.instance.addResources(locale, resources);
+    }
+
+    /**
+     * Synchronously sets the locale and stores preloaded resources so the next render is already translated.
+     * Meant for render-time initialization (`I18nProvider` calls it on mount); it does not notify subscribers,
+     * use `changeLanguage` to switch the locale of a mounted tree.
+     */
+    hydrate(locale: Locale, resources?: PreloadedResources<Namespace>) {
+        if (resources) this.addResources(locale, resources);
+        if (!this.config.locales.includes(locale) || locale === this.locale) return;
+
+        this.languageRequest += 1; // Cancels an in-flight changeLanguage.
+        this.locale = locale;
+        this.version += 1;
     }
 
     t(input: string, opts?: TranslateOptions, namespaces?: NamespaceInput<Namespace>) {
@@ -117,24 +138,37 @@ export const createI18nClient = <
     type I18nProviderProps = {
         readonly children: ReactNode;
         readonly locale?: Locale;
+        /** Resources of `locale` loaded ahead of time (e.g. with `getResources` on the server). */
+        readonly resources?: PreloadedResources<Namespace>;
     };
 
-    const I18nProvider = ({ children, locale = config.defaultLocale }: I18nProviderProps) => {
+    const I18nProvider = ({ children, locale = config.defaultLocale, resources }: I18nProviderProps) => {
+        const [client] = useState(() => {
+            // During SSR the module-level client would be shared by concurrent requests, so each render gets its own.
+            const target = typeof window === 'undefined' ? new I18nClient(config) : i18n;
+            target.hydrate(locale, resources);
+            return target;
+        });
+
+        // Idempotent cache write: resources from a later server render (e.g. after a locale change) are ready
+        // before the `changeLanguage` effect below runs, so it switches without loading them again.
+        if (resources) client.addResources(locale, resources);
+
         useEffect(() => {
-            void i18n.changeLanguage(locale).catch((error: unknown) => {
+            void client.changeLanguage(locale).catch((error: unknown) => {
                 console.error('Failed to change i18n locale', error);
             });
         }, [locale]);
 
         useEffect(() => {
-            void i18n
+            void client
                 .loadNamespaces([config.defaultNamespace, ...(config.initialNamespaces ?? [])])
                 .catch((error: unknown) => {
                     console.error('Failed to load initial i18n namespaces', error);
                 });
         }, []);
 
-        return createElement(I18nContext.Provider, { value: i18n }, children);
+        return createElement(I18nContext.Provider, { value: client }, children);
     };
 
     const useTranslation = <Ns extends NamespaceInput<Namespace> = DefaultNamespaces<typeof config>>(

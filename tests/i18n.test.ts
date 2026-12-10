@@ -118,6 +118,27 @@ describe('i18n', () => {
         expect(joinTranslations(t, ['nested.label', 'feature:title'])).toBe('Cai dat Tinh nang');
     });
 
+    test('returns preloaded server resources including default namespaces', async () => {
+        const { getResources } = createI18nServer(config);
+
+        const onlyDefaults = await getResources('vi');
+        expect(Object.keys(onlyDefaults)).toEqual(['common']);
+
+        const withFeature = await getResources('vi', ['feature']);
+        expect(Object.keys(withFeature).sort()).toEqual(['common', 'feature']);
+        expect(withFeature.feature).toEqual({ title: 'Tinh nang' });
+    });
+
+    test('marks namespaces ready from added resources without running loaders', () => {
+        const instance = new I18nInstance(config);
+
+        instance.addResources('vi', { feature: { title: 'Preloaded' } });
+
+        expect(instance.hasReady('vi', 'feature')).toBe(true);
+        expect(instance.hasReady('vi', 'common')).toBe(false);
+        expect(instance.translate('feature:title', 'vi')).toBe('Preloaded');
+    });
+
     describe('interpolation safety', () => {
         const htmlConfig = defineI18nConfig({
             locales: ['en'] as const,

@@ -4,6 +4,7 @@ import {
     InternalFixedT,
     JoinTranslatorArg,
     NamespaceInput,
+    PreloadedResources,
     ResourceLoaders,
     TranslateKeyWithNamespace,
     TranslateOptions,
@@ -230,6 +231,33 @@ export class I18nInstance<
         const localeResources = this.resources.get(locale);
 
         return toNamespaceList(namespaces).every((namespace) => localeResources?.has(namespace));
+    }
+
+    /** Stores already-loaded resources so the matching namespaces are ready without running their loaders. */
+    addResources(locale: Locale, resources: PreloadedResources<Namespace>) {
+        let localeResources = this.resources.get(locale);
+        if (!localeResources) {
+            localeResources = new Map();
+            this.resources.set(locale, localeResources);
+        }
+
+        for (const namespace of Object.keys(resources) as Namespace[]) {
+            const resource = resources[namespace];
+            if (resource) localeResources.set(namespace, resource);
+        }
+    }
+
+    /** Returns the loaded resources of the given namespaces; namespaces that are not loaded are omitted. */
+    getResources(locale: Locale, namespaces: NamespaceInput<Namespace>): PreloadedResources<Namespace> {
+        const localeResources = this.resources.get(locale);
+        const result: { [namespace in Namespace]?: TranslationResource } = {};
+
+        for (const namespace of toNamespaceList(namespaces)) {
+            const resource = localeResources?.get(namespace);
+            if (resource) result[namespace] = resource;
+        }
+
+        return result;
     }
     async loadNamespaces(locale: Locale, namespaces: NamespaceInput<Namespace>) {
         await Promise.all(toNamespaceList(namespaces).map((namespace) => this.loadNamespace(locale, namespace)));
