@@ -11,6 +11,7 @@ A small, typed i18n toolkit for React clients and JavaScript servers. It lazy-lo
 - **Automatic type inference from `defaultNamespace` and `initialNamespaces`**
 - **Type-safe namespace prefixes (`namespace:key`) with multiple namespace support**
 - React 18 and 19 provider/hook API
+- Server-preloaded resources for translated SSR and first paint, without key flashes
 - Framework-neutral and server APIs
 - Interpolation, locale-aware plural rules, text formatting, namespace fallback, and strict missing-key handling
 - **Array translation values with index access** (`t("weekdays.0")` or `{ index: 0 }`)
@@ -127,6 +128,39 @@ Wrap the client part of the app with the generated provider. The optional `local
 <I18nProvider locale='vi'>{children}</I18nProvider>
 ```
 
+#### Preloading resources (SSR without key flashes)
+
+Without preloaded resources, namespaces load in an effect after mount: server-rendered HTML and the first client render show the raw keys, then the translations appear. Load the resources on the server with `getResources` (see [step 4](#4-translate-on-the-server)) and pass them to the provider. The provider stores them before its children render, so `ready` is `true` and `t` returns translations on the very first render, both during SSR and hydration:
+
+```tsx
+// app/layout.tsx (Next.js App Router, server component)
+import { I18nProvider } from './i18n-client';
+import { getResources } from './i18n-server';
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+    const locale = await getServerLocale();
+    const resources = await getResources(locale, ['dashboard']);
+
+    return (
+        <html lang={locale}>
+            <body>
+                <I18nProvider
+                    locale={locale}
+                    resources={resources}
+                >
+                    {children}
+                </I18nProvider>
+            </body>
+        </html>
+    );
+}
+```
+
+- `getResources` always includes the default and initial namespaces; list any extra namespaces your client components use on first render.
+- Resources are serialized into the page payload, so pass only the namespaces the page needs. Namespaces that are not preloaded still lazy-load on mount as before.
+- During SSR the provider creates a separate client per render, so concurrent requests with different locales never share state. In the browser it uses the shared `i18n` instance.
+- When the server re-renders with a new `locale` and `resources` (for example after changing a locale cookie and refreshing), the new resources are stored immediately and `changeLanguage` switches without running the loaders again.
+
 Call `useTranslation` with one namespace or a readonly namespace array:
 
 ```tsx
@@ -168,7 +202,7 @@ The hook returns:
 | `langue`           | The active locale                                                                                  |
 | `i18n`             | The underlying `I18nClient` instance                                                               |
 
-`I18nProvider` loads the default and initial namespaces. Each hook lazily loads its requested namespaces on mount, so treat the namespace argument as stable for that component instance. `changeLanguage` loads the active namespaces before publishing the new locale to subscribers.
+`I18nProvider` loads the default and initial namespaces (unless they were preloaded through `resources`). Each hook lazily loads its requested namespaces on mount, so treat the namespace argument as stable for that component instance. `changeLanguage` loads the active namespaces before publishing the new locale to subscribers.
 
 ### 4. Translate on the server
 
@@ -177,7 +211,7 @@ The hook returns:
 import { createI18nServer } from '@omipos/i18n/server';
 import { i18nConfig } from './i18n-config';
 
-export const { getTranslation, i18n } = createI18nServer(i18nConfig);
+export const { getResources, getTranslation, i18n } = createI18nServer(i18nConfig);
 ```
 
 `getTranslation` loads the default namespace, every initial namespace, and every namespace requested by the call before returning.
@@ -205,6 +239,13 @@ You can also omit both arguments to use the default locale:
 ```ts
 const { t } = await getTranslation();
 // Uses defaultLocale and [defaultNamespace, ...initialNamespaces]
+```
+
+`getResources` loads the same set of namespaces and returns the loaded resources as plain data, ready to pass to `<I18nProvider resources>` (see [Preloading resources](#preloading-resources-ssr-without-key-flashes)):
+
+```ts
+const resources = await getResources('vi', ['dashboard']);
+// { common: { ... }, dashboard: { ... } }
 ```
 
 ## Translation syntax
@@ -353,19 +394,21 @@ const locale = isSupportedLocale(locales, value) ? value : i18nConfig.defaultLoc
 - `escapeHtml(value)` escapes `& < > " '` for safe insertion into HTML.
 - Exports the public configuration, resource, translation, and translator types.
 
-Important `I18nInstance` methods are `loadNamespaces(locale, namespaces)`, `hasReady(locale, namespaces)`, `translate(key, locale, options?, namespaces?)`, and `getFixedT(locale, namespaces)`.
+Important `I18nInstance` methods are `loadNamespaces(locale, namespaces)`, `hasReady(locale, namespaces)`, `translate(key, locale, options?, namespaces?)`, `getFixedT(locale, namespaces)`, `addResources(locale, resources)` (store already-loaded resources without running loaders), and `getResources(locale, namespaces)` (read loaded resources; missing namespaces are omitted).
 
 ### `@omipos/i18n/client`
 
 - `createI18nClient(config)` returns `I18nProvider`, `useTranslation`, and a shared `i18n` instance.
-- `I18nClient` exposes `getLocale`, `hasReady`, `getFixedT`, `t`, `loadNamespaces`, `changeLanguage`, and `subscribe`.
+- `I18nProvider` accepts `children`, an optional `locale`, and optional `resources` (`PreloadedResources`) for that locale.
+- `I18nClient` exposes `getLocale`, `hasReady`, `getFixedT`, `t`, `loadNamespaces`, `changeLanguage`, `addResources`, `hydrate`, and `subscribe`. `hydrate(locale, resources?)` sets the locale and stores resources synchronously without notifying subscribers; it is meant for render-time initialization, so use `changeLanguage` to switch a mounted tree.
 
 Unsupported locales passed to `changeLanguage` are ignored. Validate external values with `isSupportedLocale` when an invalid locale should be handled explicitly.
 
 ### `@omipos/i18n/server`
 
-- `createI18nServer(config)` returns `getTranslation` and the underlying `I18nInstance`.
+- `createI18nServer(config)` returns `getTranslation`, `getResources`, and the underlying `I18nInstance`.
 - `getTranslation(locale?, namespaces?)` resolves to `{ locale, t, j }` after all required resources are ready.
+- `getResources(locale?, namespaces?)` loads the default, initial, and requested namespaces and resolves to a `PreloadedResources` object for `I18nProvider`.
 
 Concurrent requests for the same locale and namespace share one pending loader. A failed loader is cleared so a later call can retry it.
 
