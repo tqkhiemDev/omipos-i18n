@@ -10,7 +10,7 @@ A small, typed i18n toolkit for React clients and JavaScript servers. It lazy-lo
 - TypeScript autocomplete for nested translation keys while still accepting dynamic keys
 - **Automatic type inference from `defaultNamespace` and `initialNamespaces`**
 - **Type-safe namespace prefixes (`namespace:key`) with multiple namespace support**
-- React 18 and 19 provider/hook API
+- React 18 and 19 provider/hook API and a `Trans` component for rich-text translations
 - Server-preloaded resources for translated SSR and first paint, without key flashes
 - Framework-neutral and server APIs
 - Interpolation, locale-aware plural rules, text formatting, namespace fallback, and strict missing-key handling
@@ -119,7 +119,7 @@ Listing a namespace does not load it eagerly. The client and server helpers load
 import { createI18nClient } from '@omipos/i18n/client';
 import { i18nConfig } from './i18n-config';
 
-export const { I18nProvider, i18n, useTranslation } = createI18nClient(i18nConfig);
+export const { I18nProvider, i18n, Trans, useTranslation } = createI18nClient(i18nConfig);
 ```
 
 Wrap the client part of the app with the generated provider. The optional `locale` prop is useful when a framework resolves the locale on the server.
@@ -203,6 +203,68 @@ The hook returns:
 | `i18n`             | The underlying `I18nClient` instance                                                               |
 
 `I18nProvider` loads the default and initial namespaces (unless they were preloaded through `resources`). Each hook lazily loads its requested namespaces on mount, so treat the namespace argument as stable for that component instance. `changeLanguage` loads the active namespaces before publishing the new locale to subscribers.
+
+#### `Trans` component
+
+`Trans` renders a translation directly from its key, and can turn tags written in the translation into React elements:
+
+```ts
+// locales/en/common.ts
+export default {
+    greeting: 'Hello, {{name}}!',
+    terms: 'Read the <link>terms</link> and <b>accept</b> them.',
+    cart: { one: '<b>{{count}}</b> item', other: '<b>{{count}}</b> items' },
+    lines: 'First line<br/>Second line',
+} as const satisfies TranslationResource;
+```
+
+```tsx
+'use client';
+
+import { Trans } from './i18n-client';
+
+export function Terms({ count }: { count: number }) {
+    return (
+        <>
+            <Trans
+                i18nKey='greeting'
+                options={{ name: <em>Khiem</em> }}
+            />
+            <Trans
+                i18nKey='terms'
+                components={{
+                    link: <a href='/terms' />,
+                    b: (children) => <strong className='accent'>{children}</strong>,
+                }}
+            />
+            <Trans
+                i18nKey='cart'
+                options={{ c: count }}
+                components={{ b: <b /> }}
+            />
+            <Trans
+                i18nKey='lines'
+                components={{ br: <br /> }}
+            />
+            <Trans
+                ns='dashboard'
+                i18nKey='dashboard:title'
+            />
+        </>
+    );
+}
+```
+
+| Prop         | Description                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `i18nKey`    | Translation key with the same autocomplete as `t` (`key` or `namespace:key`)                                                    |
+| `ns`         | Namespace or readonly namespace array to load and search, like the `useTranslation` argument (stable per instance)              |
+| `options`    | Translation options: reserved `c`, `index`, `s`, `t` work as with `t`; other entries fill `{{variable}}` and can be React nodes |
+| `components` | Map of tag name to a React element (its children are replaced by the tag content) or a `(children) => ReactNode` function       |
+
+- `<tag>...</tag>` and self-closing `<tag/>` are rendered with `components[tag]`; nested tags are supported. Tags without a matching component, unmatched closing tags and unclosed tags stay as literal text.
+- Interpolated values are inserted after the tags are parsed, so a value such as user input is never interpreted as a tag. No HTML is injected; everything is rendered as React nodes.
+- `Trans` renders nothing until its namespaces are ready; preload them with `resources` on `I18nProvider` to render translated SSR output.
 
 ### 4. Translate on the server
 
@@ -288,7 +350,7 @@ Pass `e: true` to sanitize every interpolated value. Basic formatting tags (`b`,
 
 ```tsx
 // Resource: "Hello <strong>{{name}}</strong>"
-<span dangerouslySetInnerHTML={{ __html: t('bold', { name: userInput, e: true }) }} />;
+<span dangerouslySetInnerHTML={{ __html: t('bold', { name: userInput, e: true }) }} />
 // "<em>Khiem</em><script>alert(1)</script>"  → Hello <strong><em>Khiem</em></strong>
 // "<b onclick=alert(1)>Khiem</b>"            → Hello <strong><b>Khiem</b></strong>
 // "<img src=x onerror=alert(1)>"             → Hello <strong></strong>
@@ -398,7 +460,8 @@ Important `I18nInstance` methods are `loadNamespaces(locale, namespaces)`, `hasR
 
 ### `@omipos/i18n/client`
 
-- `createI18nClient(config)` returns `I18nProvider`, `useTranslation`, and a shared `i18n` instance.
+- `createI18nClient(config)` returns `I18nProvider`, `useTranslation`, `Trans`, and a shared `i18n` instance.
+- `Trans` accepts `i18nKey`, optional `ns`, `options` (`TransOptions`) and `components` (`TransComponents`); see [`Trans` component](#trans-component).
 - `I18nProvider` accepts `children`, an optional `locale`, and optional `resources` (`PreloadedResources`) for that locale.
 - `I18nClient` exposes `getLocale`, `hasReady`, `getFixedT`, `t`, `loadNamespaces`, `changeLanguage`, `addResources`, `hydrate`, and `subscribe`. `hydrate(locale, resources?)` sets the locale and stores resources synchronously without notifying subscribers; it is meant for render-time initialization, so use `changeLanguage` to switch a mounted tree.
 
