@@ -57,6 +57,7 @@ Per [playground/AGENTS.md](playground/AGENTS.md): the playground's Next.js versi
 
 ## Other
 
-- `.npmrc` points npm cache at local `.npm-cache/`; `dist/` and `playground/.next/` are gitignored. Only `dist`, `README.md`, `LICENSE` are published (`files` in package.json).
+- `.npmrc` points npm cache at local `.npm-cache/`; `dist/` and `playground/.next/` are gitignored. Only `dist`, `README.md`, `CHANGELOG.md`, `LICENSE` are published (`files` in package.json).
 - [test-types.ts](test-types.ts) is a scratch type-inference check, not covered by tsconfig `include` — not part of build or tests.
+- Record user-facing changes under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format); on a version bump, rename it to the new version with the date and add its compare link.
 - Version bumps happen via commits like `1.1.2`; publishing uses `npm publish` (public scoped package) after `npm run pack:dry-run`.
