@@ -190,12 +190,20 @@ export type TranslateReturnType<
     Input extends TranslateKeyWithNamespace<Namespaces, Resource>,
 > = _TranslateReturnTypeCompute<Namespaces, Resource, Input> extends infer R ? R & {} : never;
 
+/** Keys accepted by a translator fixed to `Ns` (plus the default and initial namespaces). */
+export type FixedTranslateKey<
+    Ns extends NamespaceInput<string>,
+    Resource extends ResourceLoaders<string, string>,
+    DefaultNS extends string = string,
+    InitialNS extends readonly string[] = readonly string[],
+> = TranslateKeyWithNamespace<readonly [...ToNSArr<Ns>, DefaultNS, ...InitialNS], Resource>;
+
 export type InternalFixedT<
     Ns extends NamespaceInput<string>,
     Resource extends ResourceLoaders<string, string>,
     DefaultNS extends string = string,
     InitialNS extends readonly string[] = readonly string[],
-> = <K extends TranslateKeyWithNamespace<readonly [...ToNSArr<Ns>, DefaultNS, ...InitialNS], Resource>>(
+> = <K extends FixedTranslateKey<Ns, Resource, DefaultNS, InitialNS>>(
     key: K,
     opts?: TranslateOptions,
 ) => TranslateReturnType<readonly [...ToNSArr<Ns>, DefaultNS, ...InitialNS], Resource, K>;

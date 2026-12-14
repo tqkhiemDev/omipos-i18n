@@ -1,5 +1,6 @@
 import type {
     DefaultNamespaces,
+    FixedTranslateKey,
     I18nConfig,
     InternalFixedT,
     JoinTranslatorArg,
@@ -21,6 +22,9 @@ import {
 } from 'react';
 
 import { I18nInstance, joinTranslations } from './instance';
+import { renderTrans, splitTransOptions, type TransComponents, type TransOptions } from './trans';
+
+export type { TransComponent, TransComponents, TransOptions } from './trans';
 
 export class I18nClient<
     Locale extends string,
@@ -209,9 +213,35 @@ export const createI18nClient = <
         };
     };
 
+    type TransProps<Ns extends NamespaceInput<Namespace>> = {
+        /** Translation key, optionally prefixed with `namespace:`. */
+        readonly i18nKey: FixedTranslateKey<Ns, Resource, DefaultNS, InitialNS>;
+        /** Namespace(s) to load and search, like the `useTranslation` argument; treated as stable per instance. */
+        readonly ns?: Ns;
+        /** Translation options; non-reserved entries fill `{{variable}}` placeholders and may be React nodes. */
+        readonly options?: TransOptions;
+        /** Renders `<tag>...</tag>` / `<tag/>` in the translation, e.g. `{ b: <strong />, link: <a href='/' /> }`. */
+        readonly components?: TransComponents;
+    };
+
+    /** Renders a translation by key; renders nothing until its namespaces are ready. */
+    const Trans = <Ns extends NamespaceInput<Namespace> = DefaultNamespaces<typeof config>>({
+        i18nKey,
+        ns,
+        options,
+        components,
+    }: TransProps<Ns>) => {
+        const { ready, t } = useTranslation(ns);
+        if (!ready) return null;
+
+        const { options: translateOptions, nodes } = splitTransOptions(options);
+        return renderTrans(String(t(i18nKey, translateOptions)), components, nodes);
+    };
+
     return {
         I18nProvider,
         useTranslation,
+        Trans,
         i18n,
     };
 };
