@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 
 import { setLocaleCookie } from './app/actions';
-import { useTranslation } from './i18n-client';
+import { Trans, useTranslation } from './i18n-client';
 import { type Locale } from './i18n-config';
 
 type PlaygroundProps = {
@@ -38,7 +38,7 @@ export function Playground({ serverMessage }: PlaygroundProps) {
                 <div>
                     <span
                         dangerouslySetInnerHTML={{
-                            __html: t('textWithHtml', { e: false, name: '<script>alert("XSS")</script>' }),
+                            __html: t('textWithHtml', { e: true, name: '<script>alert("XSS")</script>' }),
                         }}
                     />
                 </div>
@@ -105,6 +105,39 @@ export function Playground({ serverMessage }: PlaygroundProps) {
                         {j(['common:greeting', { name: name || '…' }], 'playground:joined')}
                     </p>
                     <p className='hint'>{t('sourceHint')}</p>
+                </article>
+
+                <article className='card card--wide'>
+                    <span className='card__label'>Trans component</span>
+                    <p className='translation-output translation-output--small'>
+                        <Trans
+                            ns='playground'
+                            i18nKey='playground:transIntro'
+                            options={{ name: name || '…' }}
+                            components={{
+                                b: <b />,
+                                link: (
+                                    <a
+                                        href='https://github.com/tqkhiemDev/omipos-i18n#trans-component'
+                                        target='_blank'
+                                        rel='noreferrer'
+                                    />
+                                ),
+                                mark: (children) => <mark className='trans-mark'>{children}</mark>,
+                            }}
+                        />
+                    </p>
+                    <p className='translation-output translation-output--small'>
+                        <Trans
+                            ns='playground'
+                            i18nKey='playground:transCart'
+                            options={{ c: count }}
+                            components={{ b: <b />, br: <br /> }}
+                        />
+                    </p>
+                    <p className='hint'>
+                        Values are inserted after tags are parsed — try typing &lt;b&gt;x&lt;/b&gt; in the name field.
+                    </p>
                 </article>
             </section>
         </main>

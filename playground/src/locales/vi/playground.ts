@@ -11,4 +11,8 @@ export default {
     joined: 'Các bản dịch có thể được ghép lại.',
     sourceHint: 'Được tải từ namespace common và playground.',
     serverReady: 'Câu này được dịch trong React Server Component.',
+    transIntro: 'Chào <b>{{name}}</b>, đọc <link>README</link> rồi <mark>phát hành</mark> nhé.',
+    transCart: {
+        other: 'Giỏ hàng có <b>{{count}}</b> sản phẩm.<br/>Tag không có component sẽ giữ <x>nguyên dạng chữ</x>.',
+    },
 } as const satisfies TranslationResource;
