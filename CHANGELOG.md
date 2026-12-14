@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-14
+
 ### Added
 
 - `Trans` component returned by `createI18nClient`: renders a translation directly from its key, with the same key autocomplete as `t`.
@@ -92,7 +94,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Initial release as `@khiemtq/i18n`: typed configuration (`defineI18nConfig`, `isSupportedLocale`), the framework-neutral `I18nInstance`, the React client (`createI18nClient`, `I18nProvider`, `useTranslation`) and the server translator (`createI18nServer`, `getTranslation`).
 - Lazy, deduplicated namespace loading, `namespace:key` prefixes, nested and array keys, interpolation, `Intl.PluralRules` pluralization, text formatting, strict missing-key handling and `joinTranslations`.
 
-[Unreleased]: https://github.com/tqkhiemDev/omipos-i18n/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/tqkhiemDev/omipos-i18n/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/tqkhiemDev/omipos-i18n/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/tqkhiemDev/omipos-i18n/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/tqkhiemDev/omipos-i18n/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/tqkhiemDev/omipos-i18n/compare/v1.1.1...v1.1.2
